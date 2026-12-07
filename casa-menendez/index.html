@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Front Courtyard</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; }
+  .wrap { position: fixed; inset: 0; display: grid; place-items: center; }
+  #stage { display: grid; place-items: center; width: 100%; height: 100%; }
+  .scene { grid-area: 1 / 1; position: relative; width: min(100vw, calc(100vh * var(--ar))); aspect-ratio: var(--ar); overflow: hidden;
+    opacity: 1; transition: opacity 1s cubic-bezier(.45,0,.25,1), filter 1s ease; will-change: opacity; container-type: inline-size; }
+  .scene.off { opacity: 0; pointer-events: none; }
+  .scene.out { opacity: 0; filter: blur(4px); pointer-events: none; }
+  .view { position: absolute; inset: 0; }
+  .scene .view { position: absolute; inset: 0; transition: transform 1.6s cubic-bezier(.65,0,.35,1); transform-origin: 50% 50%; will-change: transform; }
+  .view img { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
+  .arrow { --h: max(20px, 1.8cqw); position: absolute; height: var(--h); padding: 0; border-radius: 999px;
+    border: 1.5px solid rgba(255,255,255,.9); background: rgba(25,25,25,.22); color: #fff; cursor: pointer;
+    display: flex; align-items: center; font: 700 max(11px, 0.95cqw)/1 "Helvetica Neue", Arial, sans-serif;
+    white-space: nowrap; transform: translate(calc(var(--h) / -2), -50%); transition: background .25s, opacity .4s; }
+  .room { position: absolute; top: max(10px, 1.6cqw); left: max(10px, 1.6cqw); z-index: 2; pointer-events: none;
+    padding: max(5px, .45cqw) max(12px, 1cqw); border-radius: 999px; border: 1.5px solid rgba(255,255,255,.9);
+    background: rgba(25,25,25,.32); color: #fff; font: 700 max(12px, 1.05cqw)/1 "Helvetica Neue", Arial, sans-serif;
+    letter-spacing: .01em; transition: opacity .5s; }
+  .zoomed .room { opacity: 0; }
+  .tag { position: absolute; z-index: 1; display: flex; align-items: center; gap: max(4px, .35cqw); pointer-events: none;
+    transform: translate(calc(max(7px, .55cqw) / -2), -50%); transition: opacity .4s; }
+  .tag::before { content: ""; flex: none; width: max(7px, .55cqw); height: max(7px, .55cqw); border-radius: 50%; background: #fff;
+    box-shadow: 0 0 0 max(2px, .2cqw) rgba(0,0,0,.28); }
+  .tag span { background: rgba(18,16,14,.66); color: #fff; padding: max(3px, .28cqw) max(7px, .55cqw); border-radius: max(5px, .4cqw);
+    font: 600 max(10px, .85cqw)/1.1 "Helvetica Neue", Arial, sans-serif; white-space: nowrap; }
+  .tag.l { flex-direction: row-reverse; transform: translate(calc(-100% + max(7px, .55cqw) / 2), -50%); }
+  .tag.out::before { display: none; }
+  .tag.out { transform: translate(-100%, -50%); }
+  .zoomed .tag { opacity: 0; }
+  .caption { position: absolute; left: max(4px, .35cqw); bottom: max(3px, .25cqw); z-index: 2; pointer-events: none; max-width: 17%;
+    color: rgba(255,255,255,.38); font: 500 max(8px, .58cqw)/1.15 "Helvetica Neue", Arial, sans-serif; letter-spacing: -.01em;
+    text-shadow: 0 1px 2px rgba(0,0,0,.25); transition: opacity .5s; }
+  .zoomed .caption { opacity: 0; }
+  .plan { position: absolute; inset: 0; width: 100%; height: 100%; display: block; font-family: "Helvetica Neue", Arial, sans-serif; }
+  .plan .rm polygon { stroke: none; transition: fill .2s; cursor: pointer; }
+  .plan .rm:hover polygon, .plan .rm:focus-visible polygon { fill: #f6d9b6; }
+  .plan .rm:focus-visible { outline: none; }
+  .plan .walls path, .plan .walls line { fill: none; stroke: #3b3028; stroke-width: 6; stroke-linecap: square; }
+  .plan .doors line { stroke: #f1ebe1; stroke-width: 8; }
+  .plan .open line { stroke: #b9a993; stroke-width: 2; stroke-dasharray: 6 6; }
+  .plan .rl { font-size: 17px; font-weight: 700; fill: #3b3028; }
+  .plan .rl.sm { font-size: 12px; font-weight: 600; fill: #6b5d50; }
+  .plan .fx { fill: #cdbfae; } .plan .wd { fill: #8a6a50; } .plan .rug { fill: #e2c9b0; } .plan .tv { fill: #3b3028; }
+  .plan .bd { fill: #fffaf3; stroke: #b9a993; stroke-width: 2; } .plan .pw { fill: #e8dccd; } .plan .ct { fill: #d9d2c8; stroke: #b9a993; stroke-width: 1.5; }
+  .plan .st { fill: #4a4039; } .plan .fr { fill: #c9ccd0; stroke: #8f9398; stroke-width: 1.5; } .plan .sh { fill: #cfdbe0; stroke: #9fb0b7; stroke-width: 1.5; }
+  .plan .sk { fill: #fbfbfa; stroke: #b9b9b5; stroke-width: 1.5; } .plan .pl { fill: #6f8a5a; }
+  .plan .tt { font: 700 34px Georgia, "Times New Roman", serif; fill: #f4ede2; }
+  .plan .sub { font-size: 16px; fill: #cdbfae; letter-spacing: .04em; } .plan .hint { font-size: 13px; fill: #9c8f7c; }
+  .arrow.enter { --h: max(34px, 2.8cqw); padding-left: calc(var(--h) * .5); transform: translate(0, -50%); font-size: max(13px, 1.1cqw); }
+  .arrow.enter .lbl { max-width: none; opacity: 1; padding-right: calc(var(--h) * .2); }
+  .arrow.sm { --h: max(16px, 1.25cqw); }
+  .arrow.rev { flex-direction: row-reverse; transform: translate(calc(-100% + var(--h) / 2), -50%); }
+  .arrow svg { flex: none; width: calc(var(--h) - 3px); height: calc(var(--h) * .5); }
+  .arrow .lbl { max-width: 0; overflow: hidden; opacity: 0; transition: max-width .35s ease, opacity .25s ease, padding .35s ease; }
+  .arrow:hover, .arrow:focus-visible { background: rgba(25,25,25,.38); outline: none; }
+  .arrow:hover .lbl, .arrow:focus-visible .lbl { max-width: 20em; opacity: 1; padding-right: calc(var(--h) * .45); }
+  .arrow.rev:hover .lbl, .arrow.rev:focus-visible .lbl { padding-right: 0; padding-left: calc(var(--h) * .45); }
+  .zoomed .arrow, .scene.off .arrow { opacity: 0; pointer-events: none; }
+  .arrow { transition: background .25s, opacity .5s; }
+  @media (prefers-reduced-motion: reduce) { .scene, .scene .view { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="stage">
+    <div class="scene" id="plano" style="--ar: 1140 / 600">
+      <div class="view">
+        <svg class="plan" viewBox="0 0 1140 600" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1140" height="600" fill="#2a241f"/>
+  <g transform="translate(150,45) scale(0.8)"><rect x="40" y="575" width="860" height="70" rx="6" fill="#d9d2c4" stroke="#9c8f7c" stroke-dasharray="6 5" stroke-width="2"/><text x="60" y="618" class="rl">El Patio</text><rect x="540" y="590" width="34" height="48" rx="7" class="fx"/><rect x="600" y="590" width="34" height="48" rx="7" class="fx"/><circle cx="120" cy="590" r="9" class="pl"/><circle cx="170" cy="590" r="9" class="pl"/><circle cx="240" cy="590" r="9" class="pl"/><circle cx="300" cy="590" r="9" class="pl"/><circle cx="820" cy="590" r="9" class="pl"/><circle cx="860" cy="590" r="9" class="pl"/><g class="rm" data-go="biblioteca" data-x="22.3" data-y="22.2" tabindex="0" role="button" aria-label="La Biblioteca"><polygon points="40,20 220,20 220,200 40,200" fill="#f1ebe1"/></g><g class="rm" data-go="abuelos" data-x="34.9" data-y="18.8" tabindex="0" role="button" aria-label="Los Abuelos"><polygon points="220,20 400,20 400,150 220,150" fill="#f1ebe1"/></g><g class="rm" data-go="banoabuelos" data-x="43.7" data-y="18.8" tabindex="0" role="button" aria-label="Baño"><polygon points="400,20 470,20 470,150 400,150" fill="#e3e6e2"/></g><g class="rm" data-go="padres" data-x="52.8" data-y="18.8" tabindex="0" role="button" aria-label="Los Padres"><polygon points="470,20 660,20 660,150 470,150" fill="#f1ebe1"/></g><g class="rm" data-go="musica" data-x="67.9" data-y="18.8" tabindex="0" role="button" aria-label="Sala de Música"><polygon points="660,20 900,20 900,150 660,150" fill="#f1ebe1"/></g><g class="rm" data-go="pasillo2" data-x="44.0" data-y="30.8" tabindex="0" role="button" aria-label="Pasillo"><polygon points="220,150 660,150 660,200 220,200" fill="#e7dccb"/></g><g class="rm" data-go="pasillo" data-x="61.6" data-y="44.2" tabindex="0" role="button" aria-label="Pasillo"><polygon points="660,150 720,150 720,400 660,400" fill="#e7dccb"/></g><g class="rm" data-go="luisa" data-x="70.0" data-y="35.8" tabindex="0" role="button" aria-label="Luisa"><polygon points="720,150 900,150 900,275 720,275" fill="#f1ebe1"/></g><g class="rm" data-go="daniel" data-x="67.5" data-y="52.5" tabindex="0" role="button" aria-label="Jorge"><polygon points="720,275 830,275 830,400 720,400" fill="#f1ebe1"/></g><g class="rm" data-go="bano" data-x="73.9" data-y="52.5" tabindex="0" role="button" aria-label="Baño"><polygon points="830,275 900,275 900,400 830,400" fill="#e3e6e2"/></g><g class="rm" data-go="sala" data-x="26.1" data-y="58.2" tabindex="0" role="button" aria-label="La Sala"><polygon points="40,200 330,200 330,560 40,560" fill="#f1ebe1"/></g><g class="rm" data-go="comedor" data-x="49.4" data-y="59.1" tabindex="0" role="button" aria-label="El Comedor"><polygon points="330,200 660,200 660,400 560,400 560,560 330,560" fill="#f1ebe1"/></g><g class="rm" data-go="cocina" data-x="64.4" data-y="71.5" tabindex="0" role="button" aria-label="La Cocina"><polygon points="560,400 900,400 900,560 560,560" fill="#f1ebe1"/></g><g class="open"><line x1="330" y1="205" x2="330" y2="555"/><line x1="560" y1="405" x2="560" y2="555"/></g><g class="furn" pointer-events="none"><rect x="80" y="300" width="200" height="160" rx="6" class="rug"/><path d="M95 320 h170 v110 h-35 v-75 h-100 v75 h-35 z" class="fx"/><rect x="150" y="380" width="60" height="34" rx="14" class="wd"/><rect x="44" y="300" width="8" height="110" class="tv"/><circle cx="85" cy="500" r="16" class="fx"/><circle cx="130" cy="525" r="16" class="fx"/><circle cx="60" cy="230" r="10" class="pl"/><rect x="385" y="265" width="150" height="70" rx="4" class="wd"/><rect x="392" y="249" width="18" height="12" rx="3" class="fx"/><rect x="392" y="339" width="18" height="12" rx="3" class="fx"/><rect x="420" y="249" width="18" height="12" rx="3" class="fx"/><rect x="420" y="339" width="18" height="12" rx="3" class="fx"/><rect x="448" y="249" width="18" height="12" rx="3" class="fx"/><rect x="448" y="339" width="18" height="12" rx="3" class="fx"/><rect x="476" y="249" width="18" height="12" rx="3" class="fx"/><rect x="476" y="339" width="18" height="12" rx="3" class="fx"/><rect x="504" y="249" width="18" height="12" rx="3" class="fx"/><rect x="504" y="339" width="18" height="12" rx="3" class="fx"/><rect x="369" y="290" width="12" height="20" rx="3" class="fx"/><rect x="539" y="290" width="12" height="20" rx="3" class="fx"/><rect x="722" y="402" width="176" height="20" class="ct"/><rect x="790" y="404" width="46" height="16" class="st"/><rect x="872" y="425" width="26" height="40" class="fr"/><rect x="610" y="455" width="190" height="42" rx="3" class="ct"/><circle cx="635" cy="510" r="8" class="fx"/><circle cx="680" cy="510" r="8" class="fx"/><circle cx="725" cy="510" r="8" class="fx"/><circle cx="770" cy="510" r="8" class="fx"/><rect x="745" y="300" width="60" height="75" rx="4" class="bd"/><rect x="745" y="300" width="60" height="16" rx="3" class="pw"/><circle cx="740" cy="388" r="8" class="fx"/><rect x="838" y="282" width="34" height="34" class="sh"/><rect x="876" y="330" width="20" height="40" rx="3" class="sk"/><ellipse cx="855" cy="385" rx="10" ry="8" class="sk"/><rect x="800" y="165" width="70" height="80" rx="4" class="bd"/><rect x="800" y="165" width="70" height="16" rx="3" class="pw"/><circle cx="745" cy="175" r="10" class="fx"/><rect x="892" y="190" width="6" height="50" class="tv"/><path d="M720 45 q60 70 120 0" fill="none" stroke="#a9876a" stroke-width="14" stroke-linecap="round"/><rect x="668" y="95" width="60" height="16" class="tv"/><rect x="668" y="60" width="16" height="30" class="wd"/><circle cx="870" cy="40" r="9" class="wd"/><circle cx="884" cy="60" r="9" class="wd"/><rect x="740" y="24" width="60" height="6" class="wd"/><rect x="525" y="32" width="80" height="80" rx="4" class="bd"/><rect x="525" y="32" width="80" height="16" rx="3" class="pw"/><circle cx="490" cy="120" r="10" class="fx"/><line x1="630" y1="50" x2="630" y2="95" stroke="#5b5148" stroke-width="5" stroke-linecap="round"/><rect x="270" y="32" width="80" height="80" rx="4" class="bd"/><rect x="270" y="32" width="80" height="16" rx="3" class="pw"/><circle cx="240" cy="120" r="10" class="fx"/><rect x="405" y="25" width="30" height="30" class="sh"/><ellipse cx="450" cy="110" rx="14" ry="26" class="sk"/><rect x="404" y="70" width="14" height="40" rx="3" class="sk"/><rect x="44" y="24" width="172" height="10" class="wd"/><rect x="44" y="24" width="10" height="170" class="wd"/><rect x="100" y="90" width="80" height="50" rx="3" class="wd"/><rect x="106" y="78" width="14" height="10" rx="2" class="fx"/><rect x="106" y="142" width="14" height="10" rx="2" class="fx"/><rect x="130" y="78" width="14" height="10" rx="2" class="fx"/><rect x="130" y="142" width="14" height="10" rx="2" class="fx"/><rect x="154" y="78" width="14" height="10" rx="2" class="fx"/><rect x="154" y="142" width="14" height="10" rx="2" class="fx"/></g><g class="walls" pointer-events="none"><path d="M40 20 H900 V560 H40 Z"/><line x1="220" y1="20" x2="220" y2="150"/><line x1="400" y1="20" x2="400" y2="150"/><line x1="470" y1="20" x2="470" y2="150"/><line x1="660" y1="20" x2="660" y2="150"/><line x1="220" y1="150" x2="660" y2="150"/><line x1="720" y1="150" x2="900" y2="150"/><line x1="220" y1="150" x2="220" y2="200"/><line x1="40" y1="200" x2="330" y2="200"/><line x1="330" y1="200" x2="660" y2="200"/><line x1="660" y1="150" x2="660" y2="400"/><line x1="720" y1="150" x2="720" y2="400"/><line x1="720" y1="275" x2="900" y2="275"/><line x1="830" y1="275" x2="830" y2="400"/><line x1="560" y1="400" x2="660" y2="400"/><line x1="720" y1="400" x2="900" y2="400"/></g><g class="doors" pointer-events="none"><line x1="700" y1="560" x2="740" y2="560"/><line x1="900" y1="470" x2="900" y2="505"/><line x1="720" y1="320" x2="720" y2="350"/><line x1="720" y1="200" x2="720" y2="230"/><line x1="675" y1="150" x2="705" y2="150"/><line x1="540" y1="150" x2="570" y2="150"/><line x1="290" y1="150" x2="320" y2="150"/><line x1="220" y1="160" x2="220" y2="190"/><line x1="830" y1="320" x2="830" y2="345"/><line x1="400" y1="60" x2="400" y2="85"/><line x1="660" y1="155" x2="660" y2="195"/><line x1="662" y1="400" x2="718" y2="400"/></g><text x="130" y="60" class="rl" text-anchor="middle" pointer-events="none">La Biblioteca</text><text x="300" y="135" class="rl" text-anchor="middle" pointer-events="none">Los Abuelos</text><text x="435" y="140" class="rl sm" text-anchor="middle" pointer-events="none">Baño</text><text x="565" y="135" class="rl" text-anchor="middle" pointer-events="none">Los Padres</text><text x="780" y="138" class="rl" text-anchor="middle" pointer-events="none">Sala de Música</text><text x="440" y="180" class="rl sm" text-anchor="middle" pointer-events="none">Pasillo</text><text x="690" y="280" class="rl sm" text-anchor="middle" transform="rotate(-90 690 280)" pointer-events="none">Pasillo</text><text x="760" y="262" class="rl" text-anchor="middle" pointer-events="none">Luisa</text><text x="752" y="390" class="rl" text-anchor="middle" pointer-events="none">Jorge</text><text x="865" y="390" class="rl sm" text-anchor="middle" pointer-events="none">Baño</text><text x="185" y="545" class="rl" text-anchor="middle" pointer-events="none">La Sala</text><text x="445" y="545" class="rl" text-anchor="middle" pointer-events="none">El Comedor</text><text x="615" y="545" class="rl" text-anchor="middle" pointer-events="none">La Cocina</text><path d="M720 600 l-9 -14 h18 z" fill="#b5532f" pointer-events="none"/><text x="720" y="630" class="rl sm" text-anchor="middle" pointer-events="none">Entrada</text></g>
+  <text x="900" y="150" class="tt">La Casa de</text><text x="900" y="190" class="tt">los Menéndez</text>
+  <text x="900" y="225" class="sub">Plano de la casa</text>
+  <text x="900" y="255" class="hint">Toca un cuarto para entrar</text>
+</svg>
+        <button class="arrow enter" style="left:79%; top:52%" data-x="63.7" data-y="82.2" data-go="patio" aria-label="Entrar a la casa"><span class="lbl">Entrar a la casa</span><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </div>
+    </div>
+    <div class="scene off" id="patio" style="--ar: 1774 / 887">
+      <div class="room">El Patio</div>
+      <div class="caption">Es una casa grande y tradicional. Aquí estan dos coches y las plantas.</div>
+      <div class="view">
+        <img src="courtyard.png" alt="Courtyard with the front door and walkway">
+        <div class="tag" style="left:63%; top:47%"><span>el coche</span></div>
+        <div class="tag" style="left:78%; top:42%"><span>el coche</span></div>
+        <div class="tag" style="left:12%; top:56%"><span>las plantas</span></div>
+        <button class="arrow" style="left:28.5%; top:61%" data-x="28.5" data-y="61" data-go="cocina" aria-label="La Cocina"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="lbl">La Cocina</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="sala" style="--ar: 1731 / 909">
+      <div class="room">La Sala</div>
+      <div class="caption">La sala es grande. Tiene el televisor, las plantas, dos sillas, el sofa y la lampara.</div>
+      <div class="view">
+        <img src="sala.png" alt="La Sala">
+        <div class="tag" style="left:38%; top:44%"><span>el sofá</span></div>
+        <div class="tag" style="left:10%; top:74%"><span>la silla</span></div>
+        <div class="tag" style="left:17%; top:22%"><span>el televisor</span></div>
+        <div class="tag" style="left:6%; top:37%"><span>la planta</span></div>
+        <button class="arrow rev" style="left:95.5%; top:47%" data-x="95.5" data-y="47" data-go="comedor" aria-label="El Comedor"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="lbl">El Comedor</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="cocina" style="--ar: 1735 / 906">
+      <div class="room">La Cocina</div>
+      <div class="caption">La cocina tiene cuatro sillas, dos lamparas, una estufa y un refrigerador. Es perfecta para una familia grande.</div>
+      <div class="view">
+        <img src="cocina.png" alt="La Cocina">
+        <div class="tag" style="left:33%; top:59%"><span>la silla</span></div>
+        <div class="tag out" style="left:99.3%; top:75%"><span>el refrigerador &rarr;</span></div>
+        <div class="tag" style="left:77%; top:29%"><span>la estufa</span></div>
+        <div class="tag" style="left:65%; top:38%"><span>la lámpara</span></div>
+        <button class="arrow" style="left:47.5%; top:8%" data-x="47.5" data-y="6" data-go="pasillo" aria-label="Pasillo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="lbl">Pasillo</span></button>
+        <button class="arrow" style="left:15%; top:54%" data-x="12" data-y="78" data-go="comedor" aria-label="El Comedor"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="lbl">El Comedor</span></button>
+        <button class="arrow rev" style="left:95%; top:58%" data-x="95" data-y="58" data-go="patio" aria-label="El Patio"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="lbl">El Patio</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="daniel" style="--ar: 1731 / 909">
+      <div class="room">La Habiticion de Jorge</div>
+      <div class="caption">La habiticion de Jorge es grande. Tiene la cama, dos lamparas, el televisor y la silla. Jorge también tiene juguetes. El peloa esta debajo del banco.</div>
+      <div class="view">
+        <img src="daniel.png" alt="La Habiticion de Jorge">
+        <div class="tag" style="left:55%; top:62%"><span>la cama</span></div>
+        <div class="tag" style="left:11%; top:82%"><span>la silla</span></div>
+        <div class="tag" style="left:70%; top:14%"><span>el cuadro</span></div>
+        <div class="tag" style="left:7%; top:40%"><span>el televisor</span></div>
+        <div class="tag" style="left:56%; top:30%"><span>la lámpara</span></div>
+        <button class="arrow" style="left:47.5%; top:30%" data-x="47.5" data-y="30" data-go="bano" aria-label="El Baño"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="lbl">El Baño</span></button>
+        <button class="arrow" style="left:24%; top:66%" data-x="24" data-y="66" data-go="pasillo" aria-label="Pasillo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="lbl">Pasillo</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="bano" style="--ar: 1948 / 1306">
+      <div class="room">El Baño</div>
+      <div class="view">
+        <img src="bano.png" alt="El Baño">
+        <div class="tag" style="left:84%; top:72%"><span>el inodoro</span></div>
+        <div class="tag l" style="left:95%; top:26%"><span>el cuadro</span></div>
+        <div class="tag" style="left:51%; top:28%"><span>la ducha</span></div>
+        <div class="tag" style="left:30%; top:62%"><span>el lavamanos</span></div>
+        <div class="tag" style="left:22%; top:28%"><span>el espejo</span></div>
+        <button class="arrow" style="left:55%; top:77%" data-x="55" data-y="77" data-go="daniel" aria-label="La Habiticion de Jorge"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="lbl">La Habiticion de Jorge</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="comedor" style="--ar: 1731 / 909">
+      <div class="room">El Comedor</div>
+      <div class="caption">El comedor tiene diez sillas. Es perfecto para una familia de seis.</div>
+      <div class="view">
+        <img src="comedor.png" alt="El Comedor">
+        <div class="tag" style="left:71%; top:83%"><span>la silla</span></div>
+        <button class="arrow" style="left:21%; top:44%" data-x="21" data-y="44" data-go="sala" aria-label="La Sala"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="lbl">La Sala</span></button>
+        <button class="arrow rev" style="left:66%; top:6%" data-x="80" data-y="15" data-go="cocina" aria-label="La Cocina"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="lbl">La Cocina</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="pasillo" style="--ar: 1731 / 909">
+      <div class="view">
+        <img src="pasillo.png" alt="Pasillo">
+        <div class="tag" style="left:60.5%; top:38%"><span>el cuadro</span></div>
+        <button class="arrow" style="left:51%; top:90%" data-x="51" data-y="90" data-go="cocina" aria-label="La Cocina"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="lbl">La Cocina</span></button>
+        <button class="arrow sm rev" style="left:51.3%; top:47%" data-x="51.3" data-y="47" data-go="musica" aria-label="La Sala de Música"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="lbl">La Sala de Música</span></button>
+        <button class="arrow" style="left:56.5%; top:50%" data-x="56.5" data-y="50" data-go="pasillo2" aria-label="Otro Pasillo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="lbl">Otro Pasillo</span></button>
+        <button class="arrow sm rev" style="left:66.8%; top:52%" data-x="66.8" data-y="52" data-go="luisa" aria-label="La Habiticion de Luisa"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="lbl">La Habiticion de Luisa</span></button>
+        <button class="arrow sm rev" style="left:79.5%; top:50%" data-x="79.5" data-y="50" data-go="daniel" aria-label="La Habiticion de Jorge"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="lbl">La Habiticion de Jorge</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="pasillo2" style="--ar: 1720 / 914">
+      <div class="view">
+        <img src="pasillo2.png" alt="Otro Pasillo">
+        <div class="tag" style="left:62%; top:38%"><span>el cuadro</span></div>
+        <button class="arrow" style="left:50.5%; top:90%" data-x="50.5" data-y="90" data-go="pasillo" aria-label="Pasillo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="lbl">Pasillo</span></button>
+        <button class="arrow sm rev" style="left:50.5%; top:56%" data-x="50.5" data-y="56" data-go="biblioteca" aria-label="La Biblioteca"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span class="lbl">La Biblioteca</span></button>
+        <button class="arrow sm rev" style="left:68%; top:55%" data-x="68" data-y="55" data-go="abuelos" aria-label="La Habiticion de los Abuelos"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="lbl">La Habiticion de los Abuelos</span></button>
+        <button class="arrow sm rev" style="left:81%; top:52%" data-x="81" data-y="52" data-go="padres" aria-label="La Habiticion de los Padres"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="lbl">La Habiticion de los Padres</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="luisa" style="--ar: 1731 / 909">
+      <div class="room">La Habiticion de Luisa</div>
+      <div class="caption">La habitcion de Luisa tiene la cama, la lampara, la cuadro, la silla y el televisor. Tambien tiene libros.</div>
+      <div class="view">
+        <img src="luisa.png" alt="La Habiticion de Luisa">
+        <div class="tag" style="left:30%; top:66%"><span>la cama</span></div>
+        <div class="tag" style="left:73%; top:63%"><span>la silla</span></div>
+        <div class="tag" style="left:24%; top:26%"><span>el cuadro</span></div>
+        <div class="tag l" style="left:95%; top:36%"><span>el televisor</span></div>
+        <div class="tag" style="left:26%; top:47%"><span>la lámpara</span></div>
+        <button class="arrow" style="left:62%; top:90%" data-x="62" data-y="90" data-go="pasillo" aria-label="Pasillo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="lbl">Pasillo</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="musica" style="--ar: 1731 / 909">
+      <div class="room">La Sala de Música</div>
+      <div class="caption">El papa es musico y tiene una sala de musica. Sala de Musica tiene el sofa, dos la guitarra, Cuatro la bateria y dos el paio y la compuadora. El computadora esta delante de el sofa.</div>
+      <div class="view">
+        <img src="musica.png" alt="La Sala de Música">
+        <div class="tag" style="left:37%; top:48%"><span>el sofá</span></div>
+        <div class="tag" style="left:17%; top:80%"><span>la computadora</span></div>
+        <div class="tag" style="left:45%; top:16%"><span>la guitarra</span></div>
+        <div class="tag" style="left:6%; top:50%"><span>el piano</span></div>
+        <div class="tag l" style="left:93%; top:32%"><span>la batería</span></div>
+        <button class="arrow" style="left:66%; top:90%" data-x="66" data-y="90" data-go="pasillo" aria-label="Pasillo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="lbl">Pasillo</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="abuelos" style="--ar: 1731 / 909">
+      <div class="room">La Habiticion de los Abuelos</div>
+      <div class="caption">La habitación de los Abuelos tiene la lampara, la silla, la cama , muchas cuadros y grande el baño.</div>
+      <div class="view">
+        <img src="abuelos.png" alt="La Habiticion de los Abuelos">
+        <div class="tag" style="left:45%; top:68%"><span>la cama</span></div>
+        <div class="tag" style="left:7%; top:80%"><span>la silla</span></div>
+        <div class="tag" style="left:26%; top:24%"><span>el cuadro</span></div>
+        <div class="tag" style="left:11%; top:46%"><span>la lámpara</span></div>
+        <button class="arrow" style="left:72%; top:91%" data-x="72" data-y="91" data-go="pasillo2" aria-label="Pasillo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="lbl">Pasillo</span></button>
+        <button class="arrow sm" style="left:66%; top:45%" data-x="66" data-y="45" data-go="banoabuelos" aria-label="El Baño"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="lbl">El Baño</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="banoabuelos" style="--ar: 1731 / 909">
+      <div class="room">El Baño de los Abuelos</div>
+      <div class="caption">El baño de los abuelos tiene el lavamanos, el espejo, la ducha y dos el cuadros.</div>
+      <div class="view">
+        <img src="bano_abuelos.png" alt="El Baño de los Abuelos">
+        <div class="tag l" style="left:96%; top:22%"><span>el cuadro</span></div>
+        <div class="tag" style="left:45%; top:28%"><span>la ducha</span></div>
+        <div class="tag" style="left:8%; top:61%"><span>el lavamanos</span></div>
+        <div class="tag" style="left:29%; top:22%"><span>el espejo</span></div>
+        <button class="arrow" style="left:54.5%; top:89%" data-x="54.5" data-y="89" data-go="abuelos" aria-label="La Habiticion de los Abuelos"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="lbl">La Habiticion de los Abuelos</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="biblioteca" style="--ar: 1728 / 910">
+      <div class="room">La Biblioteca</div>
+      <div class="caption">La biblioteca es perfecta para la mama porque ella es una profesora. La biblioteca tiene la silla, la lampara y el estante para libros</div>
+      <div class="view">
+        <img src="biblioteca.png" alt="La Biblioteca">
+        <div class="tag" style="left:30%; top:61%"><span>la silla</span></div>
+        <div class="tag" style="left:44%; top:24%"><span>la lámpara</span></div>
+        <div class="tag l" style="left:92%; top:28%"><span>el estante para libros</span></div>
+        <button class="arrow sm" style="left:21.5%; top:24%" data-x="21.5" data-y="24" data-go="pasillo2" aria-label="Pasillo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><span class="lbl">Pasillo</span></button>
+      </div>
+    </div>
+    <div class="scene off" id="padres" style="--ar: 1731 / 909">
+      <div class="room">La Habiticion de los Padres</div>
+      <div class="caption">La habitación de los padres tiene la silla, la cama, la lampara y el cuadro. El bicicleta esta al lado de la silla.</div>
+      <div class="view">
+        <img src="padres.png" alt="La Habiticion de los Padres">
+        <div class="tag l" style="left:78%; top:72%"><span>la cama</span></div>
+        <div class="tag" style="left:17%; top:66%"><span>la silla</span></div>
+        <div class="tag l" style="left:95%; top:30%"><span>el cuadro</span></div>
+        <div class="tag l" style="left:82%; top:47%"><span>la lámpara</span></div>
+        <button class="arrow" style="left:41%; top:90%" data-x="41" data-y="90" data-go="pasillo2" aria-label="Pasillo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="lbl">Pasillo</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let cur = document.getElementById('plano'), busy = false;
+  const viewOf = (sc) => sc.querySelector('.view');
+  function setNow(v, t) { v.style.transition = 'none'; v.style.transform = t; void v.offsetWidth; v.style.transition = ''; }
+  function go(id, x, y) {
+    const next = document.getElementById(id); if (!next || next === cur || busy) return;
+    busy = true;
+    const from = cur, fv = viewOf(from), nv = viewOf(next);
+    // push into the clicked spot on the current picture
+    fv.style.transformOrigin = x + '% ' + y + '%';
+    fv.style.transform = 'scale(2.4)'; from.classList.add('zoomed');
+    // the next room starts slightly enlarged and settles back while it fades in
+    nv.style.transformOrigin = '50% 50%'; setNow(nv, 'scale(1.18)');
+    setTimeout(() => {
+      from.classList.add('out'); next.classList.remove('off');
+      requestAnimationFrame(() => { nv.style.transform = 'scale(1)'; });
+    }, reduce ? 0 : 650);
+    setTimeout(() => {
+      from.classList.remove('out', 'zoomed'); from.classList.add('off'); setNow(fv, '');
+      cur = next; busy = false;
+      try { history.replaceState(null, '', '#' + id); } catch (e) {}
+    }, reduce ? 0 : 1800);
+  }
+  function zoomOnly(b) {
+    const v = b.closest('.view'), sc = b.closest('.scene');
+    v.style.transformOrigin = b.dataset.x + '% ' + b.dataset.y + '%'; v.style.transform = 'scale(2.4)'; sc.classList.add('zoomed');
+  }
+  function reset() { if (busy) return; const v = viewOf(cur); v.style.transform = ''; cur.classList.remove('zoomed'); }
+  document.querySelectorAll('.arrow').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation(); if (busy) return;
+    if (b.dataset.go) go(b.dataset.go, +b.dataset.x, +b.dataset.y); else zoomOnly(b);
+  }));
+  document.querySelectorAll('.plan .rm').forEach((r) => {
+    const fire = (e) => { e.stopPropagation(); if (!busy) go(r.dataset.go, +r.dataset.x, +r.dataset.y); };
+    r.addEventListener('click', fire);
+    r.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fire(e); } });
+  });
+  document.addEventListener('click', reset);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') reset(); });
+  const start = document.getElementById(location.hash.slice(1));
+  if (start && start !== cur) { cur.classList.add('off'); start.classList.remove('off'); cur = start; }
+</script>
+</body>
+</html>
